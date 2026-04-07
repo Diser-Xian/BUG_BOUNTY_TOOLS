@@ -1,0 +1,340 @@
+BAC_GUIDE.txt
+
+========================================
+INTRODUCTION
+
+This script is a BAC (Broken Access Control) / IDOR (Insecure Direct Object Reference) scanner designed for authorized security testing. 
+Its primary goal is to identify potential vulnerabilities where users can access resources they should not be able to,
+simply by modifying identifiers (such as user IDs in URLs or request bodies).
+
+The tool works by:
+
+- Sending a baseline request
+- Iterating through a range of IDs
+- Comparing responses
+- Detecting anomalies and sensitive data exposure
+
+It is built with asynchronous capabilities for efficiency and includes safeguards like retry logic, controlled concurrency, and authorization confirmation.
+
+⚠️ IMPORTANT: This tool must only be used on systems where you have explicit permission to test.
+
+========================================
+INSTALLATION GUIDE
+
+1. Install Python
+
+---
+
+Make sure Python 3.9+ is installed.
+
+Check version:
+python --version
+
+If not installed:
+
+- Download from: https://www.python.org/downloads/
+- Or install via package manager (Linux/Termux)
+
+2. Install Required Libraries
+
+---
+
+The script depends on the following Python libraries:
+
+- httpx
+- deepdiff
+
+Install them using pip:
+
+pip install httpx deepdiff
+
+If you are using Python3 specifically:
+
+pip3 install httpx deepdiff
+
+3. (Optional) Virtual Environment (Recommended)
+
+---
+
+Create a virtual environment to isolate dependencies:
+
+python -m venv venv
+
+Activate it:
+
+Windows:
+venv\Scripts\activate
+
+Linux / Termux:
+source venv/bin/activate
+
+Then install dependencies again inside the environment:
+pip install httpx deepdiff
+
+4. Running the Tool
+
+---
+
+Navigate to the script directory:
+
+cd path/to/script
+
+Run the tool:
+
+python BAC_script.py --url https://example.com/user/{id} --confirm-authorized
+
+========================================
+CORE FEATURES
+
+1. IDOR / BAC Detection
+
+---
+
+The script tests endpoints by modifying numeric identifiers (IDs) in:
+
+- URL paths (e.g., /user/1001 → /user/1002)
+- JSON request bodies
+
+It compares responses to detect:
+
+- Data differences
+- Unauthorized access
+- Sensitive information leakage
+
+2. Response Comparison
+
+---
+
+The tool intelligently compares responses using:
+
+- JSON diffing (via DeepDiff)
+- Text length comparison
+- Hash comparison (SHA-256)
+
+If differences are detected, it flags them as potential findings.
+
+3. Sensitive Data Detection
+
+---
+
+The script scans responses for:
+
+- Keywords (email, username, token, password, secret)
+- Token-like strings (high-entropy values)
+
+This helps identify leaks of sensitive information.
+
+4. Asynchronous Scanning
+
+---
+
+Built using asyncio and httpx, allowing:
+
+- Concurrent requests
+- Faster scanning
+- Controlled load via semaphore
+
+5. Retry & Backoff System
+
+---
+
+Failed requests are retried with:
+
+- Exponential backoff
+- Random jitter
+
+This improves reliability and avoids overwhelming servers.
+
+6. Burp Request Support
+
+---
+
+You can import a raw HTTP request from Burp Suite:
+
+- Automatically extracts method, URL, headers, and JSON body
+- Useful for authenticated or complex requests
+
+========================================
+HOW TO USE
+
+1. Basic Usage (Single URL)
+
+---
+
+Run the script with a URL containing an ID:
+
+python BAC_script.py --url https://example.com/user/{id} --confirm-authorized
+
+OR:
+
+python BAC_script.py --url https://example.com/user/1001 --confirm-authorized
+
+2. Using a File of Endpoints
+
+---
+
+Provide a file with multiple endpoints:
+
+python BAC_script.py --file urls.txt --confirm-authorized
+
+Each line should contain:
+
+- A URL with {id}
+- OR a numeric segment
+
+3. Using Burp Request
+
+---
+
+Import a saved request:
+
+python BAC_script.py --burp request.txt --confirm-authorized
+
+Optional:
+--cookie "session=your_cookie_here"
+
+4. Setting ID Range
+
+---
+
+Control the range of IDs tested:
+
+--start 1001 --end 1050
+
+5. HTTP Method
+
+---
+
+Specify request type:
+
+--method GET
+--method POST
+
+6. Concurrency Control
+
+---
+
+Adjust number of simultaneous requests:
+
+--concurrency 10
+
+7. Timeout
+
+---
+
+Set request timeout:
+
+--timeout 10
+
+8. Output File
+
+---
+
+Save results to JSON:
+
+--output findings.json
+
+9. Verbose Mode
+
+---
+
+Enable debug logging:
+
+--verbose
+
+========================================
+KEY FUNCTIONS EXPLAINED
+
+build_test_url()
+
+- Replaces {id} placeholder OR last numeric segment in URL
+- Generates test URLs dynamically
+
+fetch_with_retries()
+
+- Sends HTTP requests
+- Retries on failure with backoff
+- Handles GET and POST
+
+scan_endpoint()
+
+- Core scanning logic
+- Sends baseline request
+- Iterates through ID range
+- Compares responses
+- Collects findings
+
+compare_responses()
+
+- Compares baseline vs test responses
+- Uses JSON diff or text comparison
+- Detects meaningful differences
+
+detect_sensitive_data()
+
+- Searches response content for:
+  - Sensitive keywords
+  - High-entropy tokens
+
+parse_burp_request()
+
+- Parses raw HTTP request file
+- Extracts:
+  - Method
+  - URL
+  - Headers
+  - JSON body
+
+validate_url_template()
+
+- Ensures URL is testable
+- Requires:
+  - {id} placeholder OR numeric segment
+
+========================================
+OUTPUT FORMAT
+
+Results are stored in JSON format:
+
+{
+"https://example.com/user/{id}": [
+{
+"url": "...",
+"status_code": 200,
+"diff": {...},
+"sensitive_indicators": ["email", "token_like"],
+"baseline_status": 200
+}
+]
+}
+
+Each finding includes:
+
+- Tested URL
+- HTTP status
+- Differences from baseline
+- Sensitive data indicators
+
+========================================
+SAFETY MECHANISM
+
+The script requires explicit confirmation before running:
+
+--confirm-authorized
+
+Without this flag, execution will stop.
+
+This prevents accidental misuse.
+
+========================================
+LIMITATIONS
+
+- Only detects differences, not guaranteed vulnerabilities
+- May produce false positives
+- Does not bypass authentication mechanisms
+- Requires manual validation of findings
+
+========================================
+FINAL NOTE
+
+This script is still under active development. Features may change, improve, or expand over time. Some edge cases may not yet be fully handled, and additional detection techniques may be introduced in future versions. Use it as a supporting tool, not a definitive vulnerability scanner.
